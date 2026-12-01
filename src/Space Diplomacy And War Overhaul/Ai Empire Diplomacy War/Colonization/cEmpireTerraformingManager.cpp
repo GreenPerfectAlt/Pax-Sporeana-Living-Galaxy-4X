@@ -132,7 +132,9 @@ void cEmpireTerraformingManager::Update(int deltaTime, int deltaGameTime) {
 				subcycleStep = 100;
 			}
 			else {
-				EmpireUtils::GetEmpiresInRadius(GetActiveStarRecord()->mPosition, activeRadius, empires, playerEmpireExpansionEnabled);
+				cStarRecord* activeStar = GetActiveStarRecord();
+				if (!activeStar) return;
+				EmpireUtils::GetEmpiresInRadius(activeStar->mPosition, activeRadius, empires, playerEmpireExpansionEnabled);
 				subcycleStep = 1000;
 			}
 			int numEmpires = empires.size();
