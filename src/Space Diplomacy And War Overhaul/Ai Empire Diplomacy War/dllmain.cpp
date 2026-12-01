@@ -48,7 +48,14 @@ using namespace Simulator;
 struct SpecialOrbitalShipVisual {
 	float targetScale = 1.35f;
 	IVisualEffectPtr auraFx = nullptr;
+	bool auraStarted = false;
 };
+
+static bool CanSafelySpawnEmpireUfo(cEmpire* emp)
+{
+	return emp != nullptr && emp->mPoliticalID != 0 && emp->mUFOKey.instanceID != 0;
+}
+
 
 static bool sIsGeneratingInitialPlanetGarrison = false;
 static eastl::map<cPlanetRecordPtr, uint32_t> sNpcPlanetUprisingCooldowns;
@@ -93,12 +100,12 @@ static void RegisterScaledOrbitalShip(cGameDataUFO* ufo, float scaleMult, uint32
 	if (!ufo) return;
 	SpecialOrbitalShipVisual vis;
 	vis.targetScale = scaleMult;
+	vis.auraFx = nullptr;
+	vis.auraStarted = false;
 	ufo->SetScale(scaleMult);
-
-	bool isBoss = (scaleMult >= 1.85f);
-	StartLoopingShipAura(ufo, scaleMult, vis.auraFx, isBoss);
 	sScaledOrbitalShips[ufo] = vis;
 }
+
 
 static float ReadExternalConfigFloat(const char16_t* propName, uint32_t propID, float defaultVal);
 static int GetDynamicMaxTreasuryForEmpire(cEmpire* empire, cCompositionRoot* root);
@@ -334,6 +341,11 @@ public:
 				continue;
 			}
 
+			if (!it->second.auraStarted) {
+				it->second.auraStarted = true;
+				bool isBoss = (it->second.targetScale >= 1.85f);
+				StartLoopingShipAura(ship, it->second.targetScale, it->second.auraFx, isBoss);
+			}
 			float visualScale = it->second.targetScale * 1.45f;
 			ship->SetScale(visualScale);
 
@@ -405,8 +417,10 @@ static void ProcessEcologistBiospherePulse(int deltaTime, int deltaGameTime)
 		if (!ufo || ufo->mHealthPoints <= 0.0f || ufo->mMaxHealthPoints <= 1.0f) continue;
 
 		bool isHostShip = (ufo->mPoliticalID == hostEmp->GetEmpireID());
-		bool isAlliedGuest = (!isHostShip && sActiveTradeFreighters.find(ufo.get()) != sActiveTradeFreighters.end() &&
-		                      !RelationshipManager.IsAtWar(hostEmp, StarManager.GetEmpire(ufo->mPoliticalID)));
+		cEmpire* ufoEmp = StarManager.GetEmpire(ufo->mPoliticalID);
+		bool isAlliedGuest = (!isHostShip && ufoEmp != nullptr &&
+		                      sActiveTradeFreighters.find(ufo.get()) != sActiveTradeFreighters.end() &&
+		                      !RelationshipManager.IsAtWar(hostEmp, ufoEmp));
 
 		if (!isHostShip && !isAlliedGuest) continue;
 
@@ -1307,15 +1321,16 @@ member_detour(GenerateNpcPlanetDefenders__detour, cSimPlanetHighLOD, void(cPlane
 		sActiveTradeFreighters.clear();
 		ClearScaledOrbitalShips();
 
+		original_function(this, planet);
+
 		bool isPlayerOwnedPlanet = IsSpaceGame() && planet && planet->mpPlanetRecord &&
 			planet->mpPlanetRecord->GetStarRecord() &&
 			planet->mpPlanetRecord->GetStarRecord()->mEmpireID == GetPlayerEmpireID();
 
 		if (isPlayerOwnedPlanet && cPlayerDefensiveShipsManager::Get() != nullptr) {
 			cPlayerDefensiveShipsManager::Get()->ManagePlanetDefenders(planet->mpPlanetRecord.get());
-		} else {
-			original_function(this, planet);
 		}
+
 
 		if (IsSpaceGame() && planet && planet->mpPlanetRecord) {
 			cCompositionRoot* root = cCompositionRoot::Get();
@@ -1338,7 +1353,7 @@ member_detour(GenerateNpcPlanetDefenders__detour, cSimPlanetHighLOD, void(cPlane
 				bool hasAnyTrade = root->spaceCombatMetrics->StarHasAnyActiveTradeRoute(pRec->GetStarRecord(), anyBlockaded);
 
 				// А) Собственная флотилия груженых транспортов хозяина планеты
-				if (hasAnyTrade && !anyBlockaded && planetEmpire != GetPlayerEmpire()) {
+				if (hasAnyTrade && !anyBlockaded && planetEmpire != GetPlayerEmpire() && CanSafelySpawnEmpireUfo(planetEmpire)) {
 					int localCount = 0;
 					float localScale = 1.0f, localHpMult = 1.0f;
 					root->spaceCombatMetrics->CalculateDynamicConvoySpecs(pRec, planetEmpire, localCount, localScale, localHpMult);
@@ -1368,7 +1383,7 @@ member_detour(GenerateNpcPlanetDefenders__detour, cSimPlanetHighLOD, void(cPlane
 				if (!hubBlockaded && !tradePartners.empty()) {
 					int numPartners = static_cast<int>(tradePartners.size());
 					for (cEmpire* tradePartner : tradePartners) {
-						if (!tradePartner || RelationshipManager.IsAtWar(tradePartner, planetEmpire)) continue;
+						if (!CanSafelySpawnEmpireUfo(tradePartner) || RelationshipManager.IsAtWar(tradePartner, planetEmpire)) continue;
 
 						int partnerCount = 0;
 						float partnerScale = 1.0f, partnerHpMult = 1.0f;
@@ -1403,7 +1418,7 @@ member_detour(GenerateNpcPlanetDefenders__detour, cSimPlanetHighLOD, void(cPlane
 				SdoPlanetGadgetInfo playerPlanetInfo = root->spaceCombatMetrics->GetPlanetGadgetInfo(pRec);
 				if (playerPlanetInfo.aiEmbassyEmpireID != 0) {
 					cEmpire* ambassadorEmp = StarManager.GetEmpire(playerPlanetInfo.aiEmbassyEmpireID);
-					if (ambassadorEmp && ambassadorEmp != GetPlayerEmpire()) {
+					if (CanSafelySpawnEmpireUfo(ambassadorEmp) && ambassadorEmp != GetPlayerEmpire()) {
 						int* pAmbPolID = &ambassadorEmp->mPoliticalID;
 						ResourceKey* pAmbKey = &ambassadorEmp->mUFOKey;
 						bool atWarNow = RelationshipManager.IsAtWar(ambassadorEmp, GetPlayerEmpire());
@@ -1604,10 +1619,12 @@ member_detour(GetCreatures__detour, Simulator::cStarManager, void(eastl::vector<
 		cEcosystemCreaturesCache* creaturesCache = cEcosystemCreaturesCache::Get();
 		if (IsSpaceGame() && creaturesCache != nullptr && creaturesCache->cacheReady) {
 			eastl::vector<ResourceKey>* cachedCreatures = creaturesCache->ReturnElement();
-			original_function(this, cachedCreatures, b, c, d, e, f);
-		} else {
-			original_function(this, a, b, c, d, e, f);
+			if (cachedCreatures != nullptr && !cachedCreatures->empty()) {
+				original_function(this, cachedCreatures, b, c, d, e, f);
+				return;
+			}
 		}
+		original_function(this, a, b, c, d, e, f);
 	}
 };
 
