@@ -195,12 +195,20 @@ static float GetEngineRedSpiceReferencePrice() {
 	return max(refPrice, 1.0f);
 }
 
+static cPlanetRecord* sLastGadgetScanPlanet = nullptr;
+static int sLastGadgetScanTime = -10000;
+
 PlanetaryGadgetState cPlayerDefensiveShipsManager::GetPlanetGadgetState(cPlanetRecord* planet) {
 	PlanetaryGadgetState state;
 	if (!planet || configGadgetMultiplier <= 0.01f) return state;
 
-	// Р•РґРёРЅС‹Р№ O(N) РїСЂРѕС…РѕРґ РїРѕ cSpatialObject (РІРєР»СЋС‡Р°РµС‚ РІСЃРµ Р¶РёРІС‹Рµ cCombatant Рё РјРёСЂРЅС‹Рµ РїРѕСЃС‚СЂРѕР№РєРё Р±РµР· РґСѓР±Р»РёСЂРѕРІР°РЅРёСЏ!)
 	if (GetCurrentContext() == SpaceContext::Planet && planet == GetActivePlanetRecord()) {
+		auto itCached = planetGadgetCache.find(planet);
+		if (sLastGadgetScanPlanet == planet && itCached != planetGadgetCache.end() &&
+		    (elapsedTime - sLastGadgetScanTime) < 1000 && (elapsedTime >= sLastGadgetScanTime)) {
+			return itCached->second;
+		}
+
 		const auto& spatials = GetDataByCast<cSpatialObject>();
 		for (const auto& sp : spatials) {
 			if (!sp) continue;
@@ -222,6 +230,8 @@ PlanetaryGadgetState cPlayerDefensiveShipsManager::GetPlanetGadgetState(cPlanetR
 		}
 
 		planetGadgetCache[cPlanetRecordPtr(planet)] = state;
+		sLastGadgetScanPlanet = planet;
+		sLastGadgetScanTime = elapsedTime;
 		return state;
 	}
 
@@ -927,8 +937,10 @@ void cPlayerDefensiveShipsManager::OnModeEntered(uint32_t previousModeID, uint32
 		planetUnrestCache.clear();
 		planetRebelCooldowns.clear();
 		planetGadgetCache.clear();
+		sLastGadgetScanPlanet = nullptr;
+		sLastGadgetScanTime = -10000;
 	}
-
+	
 	cStrategy::OnModeEntered(previousModeID, newModeID);
 }
 
@@ -1088,8 +1100,7 @@ float cPlayerDefensiveShipsManager::CalculateShipHealth(cPlanetRecord* planet, c
 }
 
 cGameDataUFO* cPlayerDefensiveShipsManager::SpawnDefensiveShip(cPlanetRecord* planet, cEmpire* empire, bool canRebel) {
-	if (!empire) return nullptr;
-
+	if (!empire || empire->mPoliticalID == 0 || empire->mUFOKey.instanceID == 0) return nullptr;
 	int* pointerToPoliticalId = &empire->mPoliticalID;
 	ResourceKey* ufoKey = &empire->mUFOKey;
 
