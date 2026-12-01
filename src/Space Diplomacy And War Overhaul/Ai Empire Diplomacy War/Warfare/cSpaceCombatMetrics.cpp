@@ -786,7 +786,7 @@ void cSpaceCombatMetrics::BootstrapInitialTradeNetwork()
 
 	cCompositionRoot* root = cCompositionRoot::Get();
 	cEmpire* playerEmp = GetPlayerEmpire();
-	if (!playerEmp || playerEmp->mStars.empty()) return;
+	if (!playerEmp || playerEmp->mStars.empty() || playerEmp->mStars.front() == nullptr) return;
 
 	StarRequestFilter empStarsFilter;
 	empStarsFilter.RemoveStarType(Simulator::StarType::None);
@@ -1009,7 +1009,8 @@ SdoPlanetGadgetInfo cSpaceCombatMetrics::GetPlanetGadgetInfo(Simulator::cPlanetR
 	}
 
 	EnsurePersistenceLoaded();
-	if (GetCurrentContext() == SpaceContext::Planet && planet == GetActivePlanetRecord()) {
+	if (GetCurrentContext() == SpaceContext::Planet && planet == GetActivePlanetRecord() &&
+	    planetGadgetCache.find(cPlanetRecordPtr(planet)) == planetGadgetCache.end()) {
 		UpdatePlanetDefenseCache(planet);
 	}
 
