@@ -104,6 +104,7 @@ void cEcosystemCreaturesCache::PrepareCache() {
 }
 
 void cEcosystemCreaturesCache::RefreshElement() {
+	if (cachedEcosystemCreatures.empty() || nextElementToRefresh == nullptr) return;
 	nextElementToRefresh->clear();
 	eastl::vector<ResourceKey> emptyVector;
 	cacheReady = false;
