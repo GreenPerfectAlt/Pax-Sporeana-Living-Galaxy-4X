@@ -35,6 +35,21 @@ struct SdoTradeConfigValues {
 	float convoyScalePerSpice = 0.08f;   // 0x07A1BC0E
 };
 
+struct TreasuryModelConfig {
+	float baseRefMult = 400.0f;          // 0x07A1BC20: базовый множитель от цены красной пряности
+	float starScale = 750.0f;            // 0x07A1BC21: вес sqrt(количества звёзд)
+	float storageScale = 120.0f;         // 0x07A1BC22: вес sqrt(вместимости хранилищ пряности)
+	float cycleIncomeFactor = 8.0f;      // 0x07A1BC23: множитель дохода за цикл
+	float traderArchetypeMult = 1.65f;   // 0x07A1BC24: бонус казны для архетипа Торговец
+	float debtPenaltyPerCycle = 0.08f;   // 0x07A1BC25: штраф к эффективной казне за цикл долга
+};
+
+struct GarrisonCapConfig {
+	float npcBaseCap = 24.0f;            // 0x07A1BC26: базовый потолок гарнизона НПС при Fleet 1.0x
+	float npcHardCeiling = 80.0f;        // 0x07A1BC27: абсолютный максимум кораблей НПС на планете
+	float playerHardCeiling = 120.0f;    // 0x07A1BC28: абсолютный максимум кораблей игрока
+};
+
 class cSpaceCombatMetrics 
 	: public Object
 	, public DefaultRefCounted
@@ -113,6 +128,26 @@ public:
 	int numTurretsInT1;
 	int numTurretsInT2;
 	int numTurretsInT3;
+
+	static TreasuryModelConfig LoadTreasuryModelConfig();
+	static GarrisonCapConfig LoadGarrisonCapConfig();
+
+	static float ComputeUnifiedMaxTreasury(
+		float refRedPrice,
+		int starCount,
+		float totalSpiceStorage = 0.0f,
+		float cycleIncome = 0.0f,
+		bool isTrader = false);
+
+	static float ComputeEffectiveTreasury(
+		float rawMoney,
+		int unpaidUpkeepCycles = 0);
+
+	static int ComputeNpcGarrisonCap(
+		float fleetMult,
+		int starCount,
+		int planetTScore = 1,
+		bool isHomeworldOrCapital = false);
 
 private:
 	void PruneInvalidTradeRoutes();
