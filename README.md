@@ -3,7 +3,7 @@
 
 **Platform:** Spore: Galactic Adventures  
 **Requires:** Spore ModAPI Launcher Kit + UPE  
-**Repository:** [GreenPerfectAlt/Pax-Sporeana-Living-Galaxy-4X](https://github.com/GreenPerfectAlt/Pax-Sporeana-Living-Galaxy-4X)
+**Repository:** [GreenPerfectAlt/Pax-Sporeana-Living-Galaxy-4X](https://github.com/GreenPerfectAlt/Pax-Sporeana-Living-Galaxy-4X/releases)
 
 **Pax Sporeana: Living Galaxy 4X** is an all-in-one Space Stage grand strategy overhaul that unifies **AI Diplomacy & Frontline Warfare**, **Autonomous AI Colonization & Terraforming**, **Automated Player & AI Planetary Garrisons**, **Real Empire Treasuries & 3D Trade Convoys**, **Deep Philosophy Asymmetry**, and **Background Galactic Revolutions** into a single cohesive 4X simulation.
 
