@@ -44,6 +44,117 @@ static SdoPlanetGadgetInfo UnpackGadgetFlags(uint32_t flags, uint32_t embassyEmp
 	return info;
 }
 
+static float ReadTreasuryOrCapFloat(uint32_t propID, float fallback)
+{
+	PropertyListPtr configKeys;
+	if (PropManager.GetPropertyList(id("ConfigurationKeys"), id("SdoConfig"), configKeys) && configKeys != nullptr) {
+		ResourceKey warfareKey;
+		if (App::Property::GetKey(configKeys.get(), 0x0FCF340F, warfareKey)) {
+			PropertyListPtr warfareProp;
+			if (PropManager.GetPropertyList(warfareKey.instanceID, warfareKey.groupID, warfareProp) && warfareProp != nullptr) {
+				float val = fallback;
+				if (App::Property::GetFloat(warfareProp.get(), propID, val)) {
+					return val;
+				}
+			}
+		}
+	}
+
+	static const char16_t* kPropNames[] = {
+		u"WarfareConfig",
+		u"Config",
+		u"FleetConfig",
+		u"UpkeepConfig"
+	};
+	for (const char16_t* name : kPropNames) {
+		PropertyListPtr propList;
+		if (PropManager.GetPropertyList(id(name), 0x02ae0c7e, propList) && propList != nullptr) {
+			float val = fallback;
+			if (App::Property::GetFloat(propList.get(), propID, val)) {
+				return val;
+			}
+		}
+	}
+	return fallback;
+}
+
+TreasuryModelConfig cSpaceCombatMetrics::LoadTreasuryModelConfig()
+{
+	TreasuryModelConfig cfg;
+	cfg.baseRefMult         = ReadTreasuryOrCapFloat(0x07A1BC20, 400.0f);
+	cfg.starScale           = ReadTreasuryOrCapFloat(0x07A1BC21, 750.0f);
+	cfg.storageScale        = ReadTreasuryOrCapFloat(0x07A1BC22, 120.0f);
+	cfg.cycleIncomeFactor   = ReadTreasuryOrCapFloat(0x07A1BC23, 8.0f);
+	cfg.traderArchetypeMult = ReadTreasuryOrCapFloat(0x07A1BC24, 1.65f);
+	cfg.debtPenaltyPerCycle = ReadTreasuryOrCapFloat(0x07A1BC25, 0.08f);
+	return cfg;
+}
+
+GarrisonCapConfig cSpaceCombatMetrics::LoadGarrisonCapConfig()
+{
+	GarrisonCapConfig cfg;
+	cfg.npcBaseCap        = ReadTreasuryOrCapFloat(0x07A1BC26, 24.0f);
+	cfg.npcHardCeiling    = ReadTreasuryOrCapFloat(0x07A1BC27, 80.0f);
+	cfg.playerHardCeiling = ReadTreasuryOrCapFloat(0x07A1BC28, 120.0f);
+	return cfg;
+}
+
+float cSpaceCombatMetrics::ComputeUnifiedMaxTreasury(
+	float refRedPrice,
+	int starCount,
+	float totalSpiceStorage,
+	float cycleIncome,
+	bool isTrader)
+{
+	TreasuryModelConfig cfg = LoadTreasuryModelConfig();
+	float safeRedPrice = max(refRedPrice, 1.0f);
+	float safeStars    = static_cast<float>(max(starCount, 1));
+	float safeStorage  = max(totalSpiceStorage, 0.0f);
+	float safeIncome   = max(cycleIncome, 0.0f);
+
+	float capacity = safeRedPrice * (
+		cfg.baseRefMult +
+		cfg.starScale * std::sqrt(safeStars) +
+		cfg.storageScale * std::sqrt(safeStorage)
+	);
+	capacity += cfg.cycleIncomeFactor * safeIncome;
+
+	if (isTrader) {
+		capacity *= max(cfg.traderArchetypeMult, 1.0f);
+	}
+	return max(capacity, safeRedPrice * 350.0f);
+}
+
+float cSpaceCombatMetrics::ComputeEffectiveTreasury(float rawMoney, int unpaidUpkeepCycles)
+{
+	if (rawMoney <= 0.0f) return 0.0f;
+	TreasuryModelConfig cfg = LoadTreasuryModelConfig();
+	float cycles = static_cast<float>(max(unpaidUpkeepCycles, 0));
+	float divisor = 1.0f + max(cfg.debtPenaltyPerCycle, 0.0f) * cycles;
+	return rawMoney / max(divisor, 1.0f);
+}
+
+int cSpaceCombatMetrics::ComputeNpcGarrisonCap(
+	float fleetMult,
+	int starCount,
+	int planetTScore,
+	bool isHomeworldOrCapital)
+{
+	GarrisonCapConfig cfg = LoadGarrisonCapConfig();
+	float safeMult  = max(fleetMult, 0.05f);
+	float safeStars = static_cast<float>(max(starCount, 1));
+	int clampedT    = min(max(planetTScore, 0), 3);
+
+	float multScale   = std::pow(safeMult, 1.45f);
+	float empireScale = 1.0f + 0.08f * std::log(1.0f + safeStars);
+	float colonyScale = 1.0f + 0.12f * static_cast<float>(clampedT) + (isHomeworldOrCapital ? 0.15f : 0.0f);
+
+	int rawCap  = static_cast<int>(round(cfg.npcBaseCap * multScale * empireScale * colonyScale));
+	int hardMax = max(static_cast<int>(round(cfg.npcHardCeiling)), 12);
+	return min(max(rawCap, 4), hardMax);
+}
+
+
 static float ReadDynamicSpiceCostFromEngine(uint32_t spiceID)
 {
 	if (spiceID == 0) return 0.0f;
@@ -1210,8 +1321,24 @@ float cSpaceCombatMetrics::GetDefenderHealthInPlanet(Simulator::cPlanetRecord* p
 		if (upkeepMult > 0.01f) {
 			float econScale = min(upkeepMult, 2.0f);
 			int starCount = static_cast<int>(empire->mStars.size());
-			float bankMult = (baseArch == Archetypes::kArchetypeTrader) ? 1.55f : 1.0f;
-			float approxMaxTreasury = max((refRedPrice * 400.0f + std::sqrt(static_cast<float>(max(starCount, 1))) * (refRedPrice * 750.0f)) * bankMult, refRedPrice * 350.0f);
+			int storageCount = 0;
+			for (const auto& st : empire->mStars) {
+				if (!st) continue;
+				for (const auto& pl : st->GetPlanetRecords()) {
+					if (pl && pl->GetTechLevel() == TechLevel::Empire && GetPlanetGadgetInfo(pl.get()).hasSpiceStorage) {
+						storageCount++;
+					}
+				}
+			}
+			float routeIncome = static_cast<float>(GetEmpireTotalTradeRoutes(empire)) * refRedPrice * 1.5f;
+			bool isTrader = (baseArch == Archetypes::kArchetypeTrader);
+			float approxMaxTreasury = ComputeUnifiedMaxTreasury(
+				refRedPrice,
+				starCount,
+				static_cast<float>(storageCount),
+				routeIncome,
+				isTrader
+			);
 			float fillRatio = static_cast<float>(max(empire->mEmpireMoney, 0)) / max(approxMaxTreasury, 1.0f);
 			float deficitDrop = (0.25f * min(econScale, 1.5f)) * std::exp(-fillRatio * 14.0f);
 			float surplusBoost = (starCount >= 3) ? ((0.16f * min(econScale, 1.5f)) * 0.5f * (std::tanh((fillRatio - 0.72f) * 4.0f) + 1.0f)) : 0.0f;
@@ -1384,9 +1511,10 @@ int cSpaceCombatMetrics::GetDefendersInPlanet(Simulator::cPlanetRecord* planet)
 				ufoTier = min(playerUfo->mMaxHealthPoints / 450.0f, 5.0f);
 			}
 			int weaponryRank = static_cast<int>(round(max(starTier, ufoTier)));
+			int hardCeiling = max(static_cast<int>(round(LoadGarrisonCapConfig().playerHardCeiling)), 20);
 			int dynamicCap = static_cast<int>(round(static_cast<float>(20 + static_cast<int>(totalSystems * 0.8f) + weaponryRank * 3) * fleetMult));
 			if (dynamicCap < 12) dynamicCap = 12;
-			if (dynamicCap > 120) dynamicCap = 120;
+			if (dynamicCap > hardCeiling) dynamicCap = hardCeiling;
 
 			if (rawTotal > dynamicCap) {
 				float excess = static_cast<float>(rawTotal - dynamicCap);
