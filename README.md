@@ -114,6 +114,7 @@ All major systems are controlled through external `.prop` configuration files in
 
 ## 📜 Credits
 
-* Original *Space Diplomacy & Warfare Overhaul* foundation and UI assets by **Sadicto**.
-* *Sensible AI Colonization & Terraforming* foundation by **SensibleAiColonization**.
-* Unified 4X architecture, Treasury & Trade Network, 3D Convoys, Philosophy Asymmetry, Persistent Gadget AI, Player Garrisons, and Galactic Revolutions by **GreenPerfectAlt**.
+* Original [*Space Diplomacy & Warfare Overhaul*](https://github.com/Sadicto/Space-Diplomacy-And-Warfare-Overhaul) foundation and UI assets by [**Sadicto**](https://github.com/Sadicto).
+* [*Sensible AI Colonization*](https://github.com/Sadicto/Sensible-Ai-Colonization) colonization & terraforming foundation by [**Sadicto**](https://github.com/Sadicto).
+* Unified 4X architecture, Treasury & Trade Network, 3D Convoys, Philosophy Asymmetry, Persistent Gadget AI, Player Garrisons, and Galactic Revolutions by [**GreenPerfectAlt**](https://github.com/GreenPerfectAlt).
+
