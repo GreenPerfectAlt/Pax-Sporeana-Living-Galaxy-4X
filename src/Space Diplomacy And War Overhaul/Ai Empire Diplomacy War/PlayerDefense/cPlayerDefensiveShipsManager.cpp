@@ -269,7 +269,7 @@ int cPlayerDefensiveShipsManager::GetDynamicSoftCap(cEmpire* empire) {
 	if (dynamicCap > hardCeiling) dynamicCap = hardCeiling;
 
 	return dynamicCap;
-
+}
 
 
 float cPlayerDefensiveShipsManager::GetSpiceBasePrice(cPlanetRecord* planet) {
