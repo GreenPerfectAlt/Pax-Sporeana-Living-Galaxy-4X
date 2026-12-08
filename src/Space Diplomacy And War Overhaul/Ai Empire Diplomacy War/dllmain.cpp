@@ -973,7 +973,7 @@ static float ComputeNpcPlanetRebellionChance(cPlanetRecord* activePlanet, cEmpir
 
 	bool heavyLosses = false;
 	if (!peacetimeCheck) {
-		int npcHardCap = max(static_cast<int>(round(cSpaceCombatMetrics::LoadGarrisonCapConfig().npcPlanetHardCeiling)), 1);
+		int npcHardCap = max(static_cast<int>(round(cSpaceCombatMetrics::LoadGarrisonCapConfig().npcHardCeiling)), 1);
 		int targetDefenders = min(root->spaceCombatMetrics->GetDefendersInPlanet(activePlanet), npcHardCap);
 		int aliveDefenders = 0;
 		const auto& ufos = GetData<cGameDataUFO>();
@@ -1465,7 +1465,7 @@ member_detour(GenerateNpcPlanetDefenders__detour, cSimPlanetHighLOD, void(cPlane
 			    root->simulationValidator->ValidEmpire(planetEmpire, false, true)) {
 
 				SdoPlanetGadgetInfo npcGadgets = root->spaceCombatMetrics->GetPlanetGadgetInfo(pRec);
-				int npcHardCap = max(static_cast<int>(round(cSpaceCombatMetrics::LoadGarrisonCapConfig().npcPlanetHardCeiling)), 1);
+				int npcHardCap = max(static_cast<int>(round(cSpaceCombatMetrics::LoadGarrisonCapConfig().npcHardCeiling)), 1);
 				int targetDefenders = root->spaceCombatMetrics->GetDefendersInPlanet(pRec);
 				if (targetDefenders > npcHardCap) {
 					targetDefenders = npcHardCap;
