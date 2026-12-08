@@ -18,6 +18,7 @@
 #include "Warfare/DebugWarfare.h"
 #include "Warfare/cWarfareSystem.h"
 #include "Warfare/cToolInvasionStrategy.h"
+#include "Warfare/cSpaceCombatMetrics.h"
 #include "Diplomacy/AffinityTextProc.h"
 #include "cCompositionRoot.h"
 #include "cPersistedEvent.h"
@@ -109,6 +110,17 @@ static void RegisterScaledOrbitalShip(cGameDataUFO* ufo, float scaleMult, uint32
 
 static float ReadExternalConfigFloat(const char16_t* propName, uint32_t propID, float defaultVal);
 static int GetDynamicMaxTreasuryForEmpire(cEmpire* empire, cCompositionRoot* root);
+
+static float GetEngineRedSpiceRef()
+{
+	float refRed = 300.0f;
+	PropertyListPtr redProp;
+	if (PropManager.GetPropertyList(0x0289B83D, 0x034D97FA, redProp) && redProp != nullptr) {
+		App::Property::GetFloat(redProp.get(), 0x00B2CCCB, refRed);
+	}
+	return max(refRed, 1.0f);
+}
+
 
 static void ProcessBackgroundGalacticRevolutions(int deltaTime, int deltaGameTime)
 {
@@ -272,7 +284,8 @@ static void ProcessBackgroundGalacticRevolutions(int deltaTime, int deltaGameTim
 				rebelEmpire->mArchetype = newArch;
 
 				// 3. Стартовый капитал молодой республики и война за независимость против метрополии!
-				rebelEmpire->mEmpireMoney = max(maxCap / 4, 35000);
+				int minRebelReserve = static_cast<int>(round(GetEngineRedSpiceRef() * 115.0f));
+				rebelEmpire->mEmpireMoney = max(maxCap / 4, minRebelReserve);
 				RelationshipManager.DeclareWar(targetEmp, rebelEmpire);
 			} else {
 				// Страховка на случай лимита пула: возвращаем звезду обратно без потерь
@@ -728,37 +741,46 @@ static float ReadWarfareRangeForEmpire(cEmpire* empire, float defaultRange)
 
 static int GetDynamicMaxTreasuryForEmpire(cEmpire* empire, cCompositionRoot* root)
 {
-	if (!empire) return 150000;
+	float refRedPrice = GetEngineRedSpiceRef();
+	if (!empire) return max(static_cast<int>(round(refRedPrice * 500.0f)), 1);
+
 	float produced = 2.0f;
 	if (root && root->warfareStrengthAnalyzer) {
 		produced = max(root->warfareStrengthAnalyzer->GetBombersProducedByEmpire(empire), 1.0f);
 	}
 	float redSpiceRate = max(ReadWarfareConfigFloat(0xD07B1F69, 1.0f), 0.1f);
-	int unitCost = max(static_cast<int>(round(1000.0f / redSpiceRate)), 250);
+	float unitCost = max(1000.0f / redSpiceRate, refRedPrice * 0.8f);
 
 	Simulator::Archetypes baseArch = ArchetypeUtils::GetBaseArchetype(empire->mArchetype);
-	float tradeMult = (baseArch == Archetypes::kArchetypeTrader) ? 1.75f : 1.0f;
+	bool isTrader = (baseArch == Archetypes::kArchetypeTrader);
+	float tradeMult = isTrader ? 1.55f : 1.0f;
 
-	int storageBonus = 0;
-	int routeBonus = 0;
+	float effectiveStorageCount = 0.0f;
+	int routeCount = 0;
 	if (root && root->spaceCombatMetrics) {
 		float gadgetMult = ReadExternalConfigFloat(u"GadgetConfig", 0x07A1BC06, 1.0f);
 		for (const auto& star : empire->mStars) {
 			if (!star) continue;
 			for (const auto& pl : star->GetPlanetRecords()) {
 				if (pl && root->spaceCombatMetrics->GetPlanetGadgetInfo(pl.get()).hasSpiceStorage) {
-					storageBonus += static_cast<int>(round(40000.0f * gadgetMult));
+					effectiveStorageCount += gadgetMult;
 				}
 			}
 		}
-		routeBonus = root->spaceCombatMetrics->GetEmpireTotalTradeRoutes(empire) * unitCost * 8;
+		routeCount = root->spaceCombatMetrics->GetEmpireTotalTradeRoutes(empire);
 	}
 
-	int cycleIncome = max(static_cast<int>(round(produced * static_cast<float>(unitCost) * 0.45f * tradeMult)), 2500);
-	int starBaseCap = 50000 + static_cast<int>(empire->mStars.size()) * 25000 + storageBonus + routeBonus;
-	int maxCap = static_cast<int>(round(static_cast<float>(starBaseCap + cycleIncome * 10) * tradeMult));
-	return max(maxCap, 80000);
+	float cycleIncome = (produced * 0.45f + static_cast<float>(routeCount) * 0.8f) * unitCost * tradeMult;
+	float unifiedCap = cSpaceCombatMetrics::ComputeUnifiedMaxTreasury(
+		refRedPrice,
+		static_cast<int>(empire->mStars.size()),
+		effectiveStorageCount,
+		cycleIncome,
+		isTrader
+	);
+	return max(static_cast<int>(round(unifiedCap)), 1);
 }
+
 
 static float GetPlanetNormalizedSpiceRatio(cPlanetRecord* planet)
 {
@@ -951,7 +973,8 @@ static float ComputeNpcPlanetRebellionChance(cPlanetRecord* activePlanet, cEmpir
 
 	bool heavyLosses = false;
 	if (!peacetimeCheck) {
-		int targetDefenders = min(root->spaceCombatMetrics->GetDefendersInPlanet(activePlanet), 24);
+		int npcHardCap = max(static_cast<int>(round(cSpaceCombatMetrics::LoadGarrisonCapConfig().npcPlanetHardCeiling)), 1);
+		int targetDefenders = min(root->spaceCombatMetrics->GetDefendersInPlanet(activePlanet), npcHardCap);
 		int aliveDefenders = 0;
 		const auto& ufos = GetData<cGameDataUFO>();
 		for (const auto& ufo : ufos) {
@@ -1442,9 +1465,10 @@ member_detour(GenerateNpcPlanetDefenders__detour, cSimPlanetHighLOD, void(cPlane
 			    root->simulationValidator->ValidEmpire(planetEmpire, false, true)) {
 
 				SdoPlanetGadgetInfo npcGadgets = root->spaceCombatMetrics->GetPlanetGadgetInfo(pRec);
+				int npcHardCap = max(static_cast<int>(round(cSpaceCombatMetrics::LoadGarrisonCapConfig().npcPlanetHardCeiling)), 1);
 				int targetDefenders = root->spaceCombatMetrics->GetDefendersInPlanet(pRec);
-				if (targetDefenders > 24) {
-					targetDefenders = 24;
+				if (targetDefenders > npcHardCap) {
+					targetDefenders = npcHardCap;
 				}
 
 				if (targetDefenders > 0) {
