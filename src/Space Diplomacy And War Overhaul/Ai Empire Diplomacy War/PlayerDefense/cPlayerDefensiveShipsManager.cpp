@@ -563,7 +563,9 @@ bool cPlayerDefensiveShipsManager::ShouldTriggerRebellion(cPlanetRecord* planet,
 	float starScale = std::sqrt(static_cast<float>(max(static_cast<int>(empire->mStars.size()), 1)));
 	float dynamicCrisisRatio = 0.15f / (1.0f + (starScale - 1.0f) * 0.28f);
 	int crisisThreshold = static_cast<int>(round(static_cast<float>(maxTreasury) * dynamicCrisisRatio));
-	bool isBankrupt = (empire == GetPlayerEmpire()) && ((empire->mEmpireMoney < crisisThreshold) || (unpaidUpkeepCycles > 0));
+	float effectiveMoney = cSpaceCombatMetrics::ComputeEffectiveTreasury(static_cast<float>(empire->mEmpireMoney), unpaidUpkeepCycles);
+	bool isBankrupt = (empire == GetPlayerEmpire()) && ((effectiveMoney < static_cast<float>(crisisThreshold)) || (unpaidUpkeepCycles > 0));
+
 
 	float cityUnrest = GetPlanetaryCityUnrestFactor(planet);
 	bool hasCityRiots = (cityUnrest >= 0.25f);
@@ -1087,17 +1089,13 @@ float cPlayerDefensiveShipsManager::CalculateShipHealth(cPlanetRecord* planet, c
 
 	if (empire == GetPlayerEmpire() && configUpkeepMultiplier > 0.01f) {
 		int maxTreasury = max(GetDynamicMaxTreasury(empire), 1);
-		float fillRatio = static_cast<float>(max(empire->mEmpireMoney, 0)) / static_cast<float>(maxTreasury);
+		float effectiveMoney = cSpaceCombatMetrics::ComputeEffectiveTreasury(static_cast<float>(empire->mEmpireMoney), unpaidUpkeepCycles);
+		float fillRatio = effectiveMoney / static_cast<float>(maxTreasury);
 		float econScale = min(configUpkeepMultiplier, 2.0f);
 
-		if (unpaidUpkeepCycles > 0) {
-			float debtDecay = 1.0f / (1.0f + static_cast<float>(unpaidUpkeepCycles) * 0.18f * econScale);
-			totalHP *= max(0.55f, debtDecay);
-		} else {
-			float deficitDrop = (0.25f * min(econScale, 1.5f)) * std::exp(-fillRatio * 14.0f);
-			float surplusBoost = (totalStars >= 3) ? ((0.16f * min(econScale, 1.5f)) * 0.5f * (std::tanh((fillRatio - 0.72f) * 4.0f) + 1.0f)) : 0.0f;
-			totalHP *= max(1.0f - deficitDrop + surplusBoost, 0.55f);
-		}
+		float deficitDrop = (0.25f * min(econScale, 1.5f)) * std::exp(-fillRatio * 14.0f);
+		float surplusBoost = (totalStars >= 3) ? ((0.16f * min(econScale, 1.5f)) * 0.5f * (std::tanh((fillRatio - 0.72f) * 4.0f) + 1.0f)) : 0.0f;
+		totalHP *= max(1.0f - deficitDrop + surplusBoost, 0.55f);
 	}
 	return max(totalHP, 100.0f);
 }
@@ -1294,17 +1292,16 @@ int cPlayerDefensiveShipsManager::GetDynamicReinforceTime(cPlanetRecord* planet)
 	float treasurySpeedFactor = 1.0f;
 	if (empire && empire == GetPlayerEmpire() && configUpkeepMultiplier > 0.01f) {
 		int maxTreasury = max(GetDynamicMaxTreasury(empire), 1);
-		float fillRatio = static_cast<float>(max(empire->mEmpireMoney, 0)) / static_cast<float>(maxTreasury);
+		float effectiveMoney = cSpaceCombatMetrics::ComputeEffectiveTreasury(static_cast<float>(empire->mEmpireMoney), unpaidUpkeepCycles);
+		float fillRatio = effectiveMoney / static_cast<float>(maxTreasury);
 		float econScale = min(configUpkeepMultiplier, 2.0f);
 
-		if (unpaidUpkeepCycles > 0) {
-			treasurySpeedFactor = 1.0f + (0.35f + min(static_cast<float>(unpaidUpkeepCycles) * 0.25f, 1.15f)) * min(econScale, 1.5f);
-		} else {
-			float crisisLag = (1.20f * min(econScale, 1.5f)) * std::exp(-fillRatio * 14.0f);
-			float surplusRush = (empire->mStars.size() >= 3) ? ((0.25f * min(econScale, 1.5f)) * 0.5f * (std::tanh((fillRatio - 0.72f) * 4.0f) + 1.0f)) : 0.0f;
-			treasurySpeedFactor = max(0.55f, 1.0f + crisisLag - surplusRush);
-		}
+		float debtPenalty = (unpaidUpkeepCycles > 0) ? min(static_cast<float>(unpaidUpkeepCycles) * 0.25f * min(econScale, 1.5f), 1.15f) : 0.0f;
+		float crisisLag = (1.20f * min(econScale, 1.5f)) * std::exp(-fillRatio * 14.0f);
+		float surplusRush = (empire->mStars.size() >= 3) ? ((0.25f * min(econScale, 1.5f)) * 0.5f * (std::tanh((fillRatio - 0.72f) * 4.0f) + 1.0f)) : 0.0f;
+		treasurySpeedFactor = max(0.55f, 1.0f + debtPenalty + crisisLag - surplusRush);
 	}
+
 
 	// РЈСЃРёР»РёС‚РµР»СЊ РїСЂРµРґР°РЅРЅРѕСЃС‚Рё РїРѕРґР°РІР»СЏРµС‚ СЃС‚Р°С‡РєРё РЅР° РІРµСЂС„СЏС…, Р° РЈСЃРёР»РёС‚РµР»СЊ СЃС‡Р°СЃС‚СЊСЏ СѓСЃРєРѕСЂСЏРµС‚ РІРµСЂС„Рё РЅР° 20%
 	PlanetaryGadgetState gadgets = GetPlanetGadgetState(planet);
