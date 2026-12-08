@@ -1,7 +1,9 @@
-﻿#include "stdafx.h"
+#include "stdafx.h"
 #include "cPlayerDefensiveShipsManager.h"
+#include "../Warfare/cSpaceCombatMetrics.h"
 #include <Spore\Simulator\SubSystem\StarManager.h>
 #include <cmath>
+
 
 using namespace Simulator;
 
@@ -261,12 +263,13 @@ int cPlayerDefensiveShipsManager::GetDynamicSoftCap(cEmpire* empire) {
 
 	int dynamicCap = 20 + static_cast<int>(totalSystems * 0.8f) + (weaponryRank * 3);
 
+	int hardCeiling = max(static_cast<int>(round(cSpaceCombatMetrics::LoadGarrisonCapConfig().playerHardCeiling)), 20);
 	dynamicCap = static_cast<int>(round(static_cast<float>(dynamicCap) * configFleetMultiplier));
 	if (dynamicCap < 12) dynamicCap = 12;
-	if (dynamicCap > 120) dynamicCap = 120;
+	if (dynamicCap > hardCeiling) dynamicCap = hardCeiling;
 
 	return dynamicCap;
-}
+
 
 
 float cPlayerDefensiveShipsManager::GetSpiceBasePrice(cPlanetRecord* planet) {
@@ -314,19 +317,19 @@ int cPlayerDefensiveShipsManager::GetDynamicMaxTreasury(cEmpire* empire) {
 		}
 	}
 
-	// 100% Zero-Hardcode: РІСЃРµ РґРµРЅРµР¶РЅС‹Рµ РІРµСЃР° РєСЂР°С‚РЅС‹ СЌС‚Р°Р»РѕРЅРЅРѕР№ С†РµРЅРµ РєСЂР°СЃРЅРѕР№ РїСЂСЏРЅРѕСЃС‚Рё РёР· .prop РґРІРёР¶РєР°
-	float spiceOutputWeight = std::sqrt(max(rawSpiceScore, 0.0f)) * (refRedPrice * 315.0f);
-	float starWeight = std::sqrt(static_cast<float>(max(starCount, 1))) * (refRedPrice * 465.0f);
-	float baseReserve = refRedPrice * 400.0f;
-
 	NormArch arch = GetNormalizedArchetype(empire);
-	float bankMult = (arch == NormArch::Trader) ? 1.55f : 1.0f;
-	float storageHull = static_cast<float>(storageCount) / (static_cast<float>(storageCount) + 8.0f);
-	float storageBonus = storageHull * (refRedPrice * 2000.0f) * configGadgetMultiplier;
+	bool isTrader = (arch == NormArch::Trader);
+	float scaledStorage = static_cast<float>(storageCount) * configGadgetMultiplier;
+	float estimatedSpiceIncome = rawSpiceScore * refRedPrice * 12.0f;
 
-	int minFloor = static_cast<int>(round(refRedPrice * 350.0f));
-	int dynamicCap = static_cast<int>(round((baseReserve + starWeight + storageBonus + spiceOutputWeight) * bankMult));
-	return max(dynamicCap, max(minFloor, 1));
+	float unifiedCap = cSpaceCombatMetrics::ComputeUnifiedMaxTreasury(
+		refRedPrice,
+		starCount,
+		scaledStorage,
+		estimatedSpiceIncome,
+		isTrader
+	);
+	return max(static_cast<int>(round(unifiedCap)), 1);
 }
 
 static float ReadTradeSpiceWeight() {
