@@ -1,6 +1,8 @@
 
 # 🌌 Pax Sporeana: Living Galaxy 4X — Spore Space Stage Grand Strategy Overhaul
 
+![Pax Sporeana: Living Galaxy 4X — Preview](image.png)
+
 **Platform:** Spore: Galactic Adventures  
 **Requires:** Spore ModAPI Launcher Kit + UPE  
 **Repository:** [GreenPerfectAlt/Pax-Sporeana-Living-Galaxy-4X](https://github.com/GreenPerfectAlt/Pax-Sporeana-Living-Galaxy-4X)
