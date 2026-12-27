@@ -593,15 +593,30 @@ int cSpaceCombatMetrics::ManageAndCalculateEmpireTradeIncome(Simulator::cEmpire*
 				} else {
 					if (RelationshipManager.IsAtWar(empire, otherEmp)) continue;
 					if (root && root->simulationValidator && !root->simulationValidator->ValidEmpire(otherEmp, true)) continue;
-					if (GetEmpireTotalTradeRoutes(otherEmp) >= cfg.maxRoutesPerEmpire + 3) continue;
+					Simulator::Archetypes otherArch = ArchetypeUtils::GetBaseArchetype(otherEmp->mArchetype);
+					if (otherArch == Archetypes::kArchetypeGrob) continue;
+
+					int otherMaxRoutes = cfg.maxRoutesPerEmpire;
+					if (otherArch == Archetypes::kArchetypeTrader) otherMaxRoutes += 3;
+					else if (otherArch == Archetypes::kArchetypeBard || otherArch == Archetypes::kArchetypeDiplomat) otherMaxRoutes += 2;
+					else if (otherArch == Archetypes::kArchetypeScientist) otherMaxRoutes += 1;
+					else if (otherArch == Archetypes::kArchetypeZealot) otherMaxRoutes = max(1, otherMaxRoutes / 2);
+					if (GetEmpireTotalTradeRoutes(otherEmp) >= otherMaxRoutes) continue;
 
 					int affinity = (root && root->empireRelationsAnalyzer)
 						? root->empireRelationsAnalyzer->EmpiresAffinity(empire, otherEmp)
 						: 0;
 					bool allied = RelationshipManager.IsAllied(empire, otherEmp);
+
+					bool sameFaith = (baseArch == Archetypes::kArchetypeZealot && otherArch == Archetypes::kArchetypeZealot);
+					if ((baseArch == Archetypes::kArchetypeZealot || otherArch == Archetypes::kArchetypeZealot) &&
+						!allied && !sameFaith) {
+						continue;
+					}
+
 					bool openMinded = (baseArch == Archetypes::kArchetypeTrader || baseArch == Archetypes::kArchetypeBard);
 
-					if (allied || affinity >= 1 || (openMinded && affinity >= 0)) {
+					if (allied || sameFaith || affinity >= 1 || (openMinded && affinity >= 0)) {
 						float foreignScore = spiceDiffRatio * (allied ? 1.6f : 1.15f) * ecoTerraBonus;
 						if (foreignScore > bestRouteScore) {
 							bestRouteScore = foreignScore;
@@ -760,8 +775,8 @@ void cSpaceCombatMetrics::GetStarActiveTradePartners(
 
 	// 2. Все маршруты ИИ <-> ИИ и ИИ <-> Игрок из нашей торговой сети
 	// Определяем, является ли эта звезда крупным торговым хабом империи (Столица или планета T3)
-	bool isMajorEmpireHub = false;
-	if (starOwner && EmpireUtils::GetHomeStar(starOwner) == star) {
+	// Крупным торговым хабом всей империи считается только столица (рядовые T3 принимают свои прямые маршруты)
+	bool isMajorEmpireHub = (starOwner != nullptr && EmpireUtils::GetHomeStar(starOwner) == star);{
 		isMajorEmpireHub = true;
 	} else {
 		for (const auto& pl : star->GetPlanetRecords()) {
