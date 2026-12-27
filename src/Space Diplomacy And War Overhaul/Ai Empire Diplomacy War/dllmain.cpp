@@ -580,8 +580,7 @@ public:
 			}
 			return false;
 		}
-		}
-				// Колесо перерождений Шаманов (Phoenix Reincarnation): убывающая вероятность P(k) = P0 * (T/3)^1.25 / (1 + 0.45*k)
+		// Колесо перерождений Шаманов (Phoenix Reincarnation): убывающая вероятность P(k) = P0 * (T/3)^1.25 / (1 + 0.45*k)
 		if (!sIsSpawningReincarnatedSpirit && GetCurrentContext() == SpaceContext::Planet &&
 		    deadUfo->mUFOType == static_cast<int>(UfoType::Defender)) {
 
@@ -637,6 +636,7 @@ public:
 		return false;
 	}
 };
+
 
 static intrusive_ptr<cTradeConvoyLootListener> sConvoyLootListener;
 
