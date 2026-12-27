@@ -774,20 +774,9 @@ void cSpaceCombatMetrics::GetStarActiveTradePartners(
 	}
 
 	// 2. Все маршруты ИИ <-> ИИ и ИИ <-> Игрок из нашей торговой сети
-	// Определяем, является ли эта звезда крупным торговым хабом империи (Столица или планета T3)
 	// Крупным торговым хабом всей империи считается только столица (рядовые T3 принимают свои прямые маршруты)
-	bool isMajorEmpireHub = (starOwner != nullptr && EmpireUtils::GetHomeStar(starOwner) == star);{
-		isMajorEmpireHub = true;
-	} else {
-		for (const auto& pl : star->GetPlanetRecords()) {
-			if (pl && pl->GetTechLevel() == TechLevel::Empire && pl->mType == PlanetType::T3) {
-				isMajorEmpireHub = true;
-				break;
-			}
-		}
-	}
+	bool isMajorEmpireHub = (starOwner != nullptr && EmpireUtils::GetHomeStar(starOwner) == star);
 
-	// 2. Маршруты ИИ <-> ИИ и ИИ <-> Игрок (на крупных хабах Столиц/T3 собираются корабли ВСЕХ партнеров державы!)
 	uint32_t targetStarId = star->GetID().internalValue;
 	uint32_t ownerEmpireId = star->mEmpireID;
 
@@ -810,6 +799,7 @@ void cSpaceCombatMetrics::GetStarActiveTradePartners(
 		}
 	}
 }
+
 
 Simulator::cEmpire* cSpaceCombatMetrics::GetStarActiveTradePartner(Simulator::cStarRecord* star, bool& outBlockaded)
 {
