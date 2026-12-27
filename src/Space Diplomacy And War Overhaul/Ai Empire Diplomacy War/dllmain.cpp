@@ -359,7 +359,7 @@ public:
 				bool isBoss = (it->second.targetScale >= 1.85f);
 				StartLoopingShipAura(ship, it->second.targetScale, it->second.auraFx, isBoss);
 			}
-			float visualScale = it->second.targetScale * 1.45f;
+			float visualScale = it->second.targetScale;
 			ship->SetScale(visualScale);
 
 			if (ship->mpModel != nullptr) {
@@ -578,6 +578,8 @@ public:
 					cargoOwner->mEmpireMoney = max(cargoOwner->mEmpireMoney - lootAmount, 0);
 				}
 			}
+			return false;
+		}
 		}
 				// Колесо перерождений Шаманов (Phoenix Reincarnation): убывающая вероятность P(k) = P0 * (T/3)^1.25 / (1 + 0.45*k)
 		if (!sIsSpawningReincarnatedSpirit && GetCurrentContext() == SpaceContext::Planet &&
